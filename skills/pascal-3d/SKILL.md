@@ -55,6 +55,8 @@ Record the active project ID, scene ID or version, and graph hash when returned.
 
 ### Prefer semantic operations
 
+To paint a copy in the same `run_batch`, use `targets: [{ fromCall: 1, copyOf: "wall_a" }]` in the paint input when the first call duplicates `wall_a`. Count from 1 and name a copied root. A missing reference refuses the paint.
+
 For new lawn areas use `add_site_surface({ kind: "lawn", ... })`, not a green slab,
 recipe, authored object or generic plugin placement. It creates an editable core lawn
 under the Site, follows ground and clears buildings, paving and beds without

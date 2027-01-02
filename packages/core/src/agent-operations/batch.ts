@@ -20,6 +20,45 @@ type CallReport =
   | { index: number; tool: string; status: 'ok'; result: Record<string, unknown> }
   | { index: number; tool: string; status: 'refused'; code: string; error: string }
 
+const copyTarget = z.strictObject({
+  fromCall: z.number().int().positive(),
+  copyOf: z.string().min(1),
+})
+
+// Resolve only paint targets. Object names, free text and literal IDs are never interpolated.
+// The requested root identifies a copy even if duplicate_node skipped a nested selection.
+function resolvePaintTargets(call: BatchInput['calls'][number], reports: CallReport[]) {
+  const targets = call.input?.targets
+  if (
+    call.tool !== 'paint' ||
+    !Array.isArray(targets) ||
+    targets.every((t) => typeof t === 'string')
+  )
+    return call
+  if (targets.length > 200) return call // let the paint contract reject oversized requests
+  const ids = targets.map((target) => {
+    if (typeof target === 'string') return target
+    const ref = copyTarget.safeParse(target)
+    if (!ref.success)
+      refuse(
+        'invalid_copy_reference',
+        'Use a node id or { fromCall: 1, copyOf: "wall_id" } in paint targets.',
+      )
+    const { fromCall, copyOf } = ref.data
+    const report = reports[fromCall - 1]
+    if (report?.tool === 'duplicate_node' && report.status === 'ok') {
+      const copies = report.result.copies as { sourceId: string; copyId: string }[]
+      const copy = copies.find((c) => c.sourceId === copyOf)
+      if (copy) return copy.copyId
+    }
+    return refuse(
+      'invalid_copy_reference',
+      `Call ${fromCall} must be an earlier successful duplicate_node that copied ${copyOf} as a root.`,
+    )
+  })
+  return { ...call, input: { ...call.input, targets: ids } }
+}
+
 function prepareCall(
   call: BatchInput['calls'][number],
   index: number,
@@ -66,13 +105,14 @@ export function createBatchSteps(
     const acknowledged = [...acknowledge]
     for (const [index, call] of calls.entries()) {
       try {
-        requireFurnishing(call.tool, call.input, context.designBrief, {
+        const resolved = resolvePaintTargets(call, reports)
+        requireFurnishing(call.tool, resolved.input, context.designBrief, {
           session: workingContext.session,
           catalog: workingContext.catalog,
           allowedTransversals: workingContext.allowedTransversals,
           allowOpenCatalogFurniture: workingContext.allowOpenCatalogFurniture,
         })
-        const { operation, input } = prepareCall(call, index, operations, contracts)
+        const { operation, input } = prepareCall(resolved, index, operations, contracts)
         const callContext = { ...workingContext, batchCall: index }
         const { result, changes } = Object.hasOwn(stepped, call.tool)
           ? yield* stepped[call.tool]!(working, input as never, callContext)

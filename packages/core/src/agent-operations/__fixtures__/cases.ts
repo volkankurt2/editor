@@ -968,6 +968,51 @@ export const AGENT_TOOL_CASES: readonly AgentToolCase[] = [
   ...GET_LEVEL_SUMMARY_CASES,
   ...FINISH_READBACK_CASES,
   ...DUPLICATE_LEVEL_CASES,
+  {
+    name: 'paint a returned copy only, keeping both openings on the new wall',
+    tool: 'run_batch',
+    scene: houseScene,
+    input: {
+      calls: [
+        { tool: 'duplicate_node', input: { ids: ['wall_side', 'wall_ground'], offset: [0, 9] } },
+        { tool: 'get_node', input: { id: 'wall_ground' } },
+        { tool: 'paint', input: { targets: [{ fromCall: 1, copyOf: 'wall_ground' }], role: 'a', material: 'library:preset-navy' } },
+      ],
+    },
+    expect: {
+      result: { applied: 3, refused: 0 },
+      check: (_, nodes) => {
+        const painted = Object.values(nodes).filter(n => 'slots' in n && n.slots?.a === 'library:preset-navy')
+        const copy = painted[0]
+        if (
+          painted.length !== 1 || !copy || !('start' in copy) ||
+          !Array.isArray(copy.start) || copy.start[1] !== 9
+        ) return ['Expected only the translated wall to be navy']
+        const hosted = Object.values(nodes).filter(
+          (n) => 'wallId' in n && n.wallId === copy.id && n.parentId === copy.id,
+        )
+        return hosted.map((n) => n.type).sort().join(',') === 'door,window' ? [] : ['Lost a hosted opening']
+      },
+    },
+  },
+  {
+    name: 'a failed duplicate cannot paint a different copy under skip',
+    tool: 'run_batch',
+    scene: houseScene,
+    input: {
+      onRefusal: 'skip',
+      calls: [
+        { tool: 'duplicate_node', input: { ids: ['wall_side'], offset: [0, 9] } },
+        { tool: 'duplicate_node', input: { ids: ['wall_missing'] } },
+        { tool: 'paint', input: { targets: ['wall_ground', { fromCall: 2, copyOf: 'wall_side' }], role: 'a', material: 'library:preset-navy' } },
+      ],
+    },
+    expect: {
+      result: { applied: 1, refused: 2 },
+      contains: { calls: [{ index: 2, status: 'refused', code: 'invalid_copy_reference' }] },
+      check: (_, nodes) => Object.values(nodes).some(n => 'slots' in n && n.slots?.a === 'library:preset-navy') ? ['Unexpected paint'] : [],
+    },
+  },
   ...VERIFY_SCENE_CASES,
   ...VALIDATE_SCENE_CASES,
   ...CHECK_ROOMS_CASES,

@@ -9,6 +9,7 @@ export const AGENT_GUIDE = [
   'This guide is a glossary: what the concepts are, what each tool does, needs and returns, and what it refuses. It sets no order of work.',
   '',
   '## Projects, Saving and Output',
+  '- To paint a copy in the same `run_batch`, use `targets: [{ fromCall: 1, copyOf: "wall_a" }]` in the paint input when the first call duplicates that wall. Count from 1 and name a copied root. A missing reference refuses the paint.',
   '',
   '- `create_project` makes a browser-visible project and binds it to the session; `save_scene` without an id saves to the bound project. `get_project_status` is the authoritative status of a project: `editorUrl`, `browserVisibleVersion`, `latestVersion`, `publishedVersion`, `nodeCount` and `graphHash`.',
   '- `create_house_from_brief` replaces the scene with a starter template picked from its bedroom count, rooms and landscaping (not from the brief’s words), saves it as an unpublished draft and returns the editor URL. `create_story_shell`, `create_room`, `add_door`, `add_window`, `furnish_room`, `create_roof` and `place_items` each make one part of a building with the numbers the call gives.',
